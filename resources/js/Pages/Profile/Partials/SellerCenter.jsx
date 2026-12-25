@@ -361,11 +361,17 @@ export default function SellerCenter() {
                                 </div>
                             </div>
                         </div>
-                        <div className="flex gap-2 w-full md:w-auto">
-                            <button onClick={() => setIsEditModalOpen(true)} className="flex-1 md:flex-none bg-zinc-800 text-white px-6 py-4 rounded-lg text-[10px] md:text-[12px] font-black uppercase flex items-center justify-center gap-2">
+                        <div className="flex flex-wrap gap-2 w-full md:w-auto">
+                            <button onClick={() => setIsEditModalOpen(true)} className="flex-1 md:flex-none bg-zinc-800 text-white px-5 py-3.5 rounded-lg text-[10px] md:text-[12px] font-black uppercase flex items-center justify-center gap-2 hover:bg-zinc-700 transition">
                                 <Settings size={14}/> Edit
                             </button>
-                            <button onClick={() => router.get(route('products.index'))} className="flex-1 md:flex-none bg-white text-zinc-900 px-6 py-4 rounded-lg text-[10px] md:text-[12px] font-black uppercase shadow-xl hover:bg-zinc-100 active:scale-95 flex items-center justify-center gap-2">
+                            <button onClick={() => router.get(route('seller.dashboard'))} className="flex-1 md:flex-none bg-zinc-800 text-white px-5 py-3.5 rounded-lg text-[10px] md:text-[12px] font-black uppercase flex items-center justify-center gap-2 hover:bg-zinc-700 transition">
+                                Dashboard
+                            </button>
+                            <button onClick={() => router.get(route('seller.orders'))} className="flex-1 md:flex-none bg-zinc-800 text-white px-5 py-3.5 rounded-lg text-[10px] md:text-[12px] font-black uppercase flex items-center justify-center gap-2 hover:bg-zinc-700 transition">
+                                Pesanan Toko
+                            </button>
+                            <button onClick={() => router.get(route('products.index'))} className="flex-1 md:flex-none bg-white text-zinc-900 px-6 py-3.5 rounded-lg text-[10px] md:text-[12px] font-black uppercase shadow-xl hover:bg-zinc-100 active:scale-95 flex items-center justify-center gap-2">
                                 <Plus size={14}/> Kelola Produk
                             </button>
                         </div>
