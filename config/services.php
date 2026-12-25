@@ -37,8 +37,9 @@ return [
 
     // Tambahkan baris ini
     'rajaongkir' => [
-        'key' => env('RAJAONGKIR_API_KEY'),
-        'base_url' => 'https://rajaongkir.komerce.id/api/v1/',
+        'key'       => env('RAJAONGKIR_API_KEY'),
+        'origin_id' => env('RAJAONGKIR_ORIGIN_ID', '17473'),
+        'base_url'  => env('RAJAONGKIR_BASE_URL', 'https://rajaongkir.komerce.id/api/v1/'),
     ],
 
     'midtrans' => [
