@@ -39,6 +39,7 @@ class ProfileController extends Controller
 
         $validated = $request->validate([
             'name'                         => 'required|string|max:255',
+            'email'                        => ['sometimes', 'required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'phone'                        => ['nullable', 'string', 'max:20', Rule::unique('users', 'phone')->ignore($user->id)],
             'bio'                          => 'nullable|string|max:500',
             'address'                      => 'nullable|string',
@@ -91,10 +92,25 @@ class ProfileController extends Controller
 
     protected function getUserShop(int $userId)
     {
-        return Shop::query()
+        $shop = Shop::query()
             ->withCount('products')
             ->where('user_id', $userId)
             ->first();
+
+        if ($shop) {
+            $shop->total_products = $shop->products_count;
+            $shop->total_sold = (int) \App\Models\OrderItem::query()
+                ->whereHas('product', fn ($q) => $q->where('shop_id', $shop->id))
+                ->whereHas('order', fn ($q) => $q->whereIn('status', [
+                    Order::STATUS_PAID,
+                    Order::STATUS_PACKING,
+                    Order::STATUS_SHIPPING,
+                    Order::STATUS_COMPLETED,
+                ]))
+                ->sum('quantity');
+        }
+
+        return $shop;
     }
 
     protected function getUserOrders(int $userId)
