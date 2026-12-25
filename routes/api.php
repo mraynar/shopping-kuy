@@ -2,7 +2,7 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\ShopController;
+use App\Http\Controllers\LocationController;
 
 /*
 |--------------------------------------------------------------------------
@@ -10,7 +10,8 @@ use App\Http\Controllers\ShopController;
 |--------------------------------------------------------------------------
 */
 
-Route::get('/provinces', [ShopController::class, 'getProvinces']);
-Route::get('/cities/{province_id}', [ShopController::class, 'getCities']);
-Route::get('/districts/{city_id}', [ShopController::class, 'getDistricts']);
-Route::get('/sub-districts/{district_id}', [ShopController::class, 'getSubDistricts']); 
+Route::get('/provinces', [LocationController::class, 'getProvinces']);
+Route::get('/cities/{province_id}', [LocationController::class, 'getCities']);
+Route::get('/districts/{city_id}', [LocationController::class, 'getDistricts']);
+Route::get('/sub-districts/{district_id}', [LocationController::class, 'getSubDistricts']);
+Route::get('/search-destination', [LocationController::class, 'searchDestination']); 
