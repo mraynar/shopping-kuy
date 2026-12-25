@@ -5,8 +5,14 @@ import useCartStore from '@/Pages/Transactions/useCartStore';
 
 export default function MarketplaceLayout({ children, auth }) {
     const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
     const { post } = useForm();
     const { cartCount, setCartCount } = useCartStore();
+
+    const handleSearch = (e) => {
+        e.preventDefault();
+        router.get(route('catalog.index'), searchQuery.trim() ? { q: searchQuery.trim() } : {});
+    };
 
     useEffect(() => {
         if (auth?.cart_count !== undefined) {
@@ -76,8 +82,8 @@ export default function MarketplaceLayout({ children, auth }) {
             <div className="bg-zinc-200/70 py-3 px-6 text-[12px] flex justify-between uppercase font-bold border-b border-zinc-100">
                 <span className="opacity-70">Garansi 100% Uang Kembali Selama 6 Bulan</span>
                 <div className="hidden md:flex gap-8">
-                    <Link href="#" className="hover:text-zinc-500 transition-colors">Bantuan</Link>
-                    <Link href="#" className="hover:text-zinc-500 transition-colors">Tentang shopping Kuy</Link>
+                    <Link href={route('catalog.index')} className="hover:text-zinc-500 transition-colors">Katalog</Link>
+                    <Link href="#tentang-kami" className="hover:text-zinc-500 transition-colors">Tentang shopping Kuy</Link>
                 </div>
             </div>
 
@@ -89,20 +95,24 @@ export default function MarketplaceLayout({ children, auth }) {
                         </Link>
 
                         <div className="hidden lg:flex gap-10 text-[13px] font-bold uppercase shrink-0">
-                            <Link href="#" className="hover:text-zinc-500 transition-colors">Wanita</Link>
-                            <Link href="#" className="hover:text-zinc-500 transition-colors">Pria</Link>
-                            <Link href="#" className="hover:text-zinc-500 transition-colors">Elektronik</Link>
-                            <Link href="#" className="text-red-600 hover:text-red-700 transition-colors">Sale</Link>
+                            <Link href={route('catalog.index', { gender: 'wanita' })} className="hover:text-zinc-500 transition-colors">Wanita</Link>
+                            <Link href={route('catalog.index', { gender: 'pria' })} className="hover:text-zinc-500 transition-colors">Pria</Link>
+                            <Link href={route('catalog.index', { category: 'Elektronik' })} className="hover:text-zinc-500 transition-colors">Elektronik</Link>
+                            <Link href={route('catalog.index', { sort: 'price_asc' })} className="text-red-600 hover:text-red-700 transition-colors">Sale</Link>
                         </div>
 
-                        <div className="hidden lg:flex flex-1 max-w-xl relative group">
+                        <form onSubmit={handleSearch} className="hidden lg:flex flex-1 max-w-xl relative group">
                             <input
                                 type="text"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder="Cari item preloved idamanmu..."
                                 className="w-full bg-zinc-100 border-transparent rounded-xl py-3.5 px-12 text-sm font-medium focus:bg-white focus:ring-2 focus:ring-zinc-900 transition-all outline-none"
                             />
-                            <Search className="absolute left-4 top-3.5 w-5 h-5 text-zinc-400 group-focus-within:text-zinc-900 transition-colors" />
-                        </div>
+                            <button type="submit" className="absolute left-4 top-3.5 text-zinc-400 group-focus-within:text-zinc-900 transition-colors">
+                                <Search className="w-5 h-5" />
+                            </button>
+                        </form>
 
                         <div className="flex items-center gap-2 md:gap-3 shrink-0 ml-auto lg:ml-0">
                             {!auth?.user ? (
@@ -117,7 +127,7 @@ export default function MarketplaceLayout({ children, auth }) {
                                         <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 border-2 border-white rounded-full"></span>
                                     </Link>
 
-                                    <Link href="#" className="relative p-2 hover:bg-zinc-100 rounded-full transition-all group hover:scale-110">
+                                    <Link href={route('favorites.index')} className="relative p-2 hover:bg-zinc-100 rounded-full transition-all group hover:scale-110" title="Wishlist">
                                         <Heart className="w-5 h-5 md:w-6 md:h-6 text-zinc-800 transition-transform" />
                                     </Link>
 
@@ -147,6 +157,11 @@ export default function MarketplaceLayout({ children, auth }) {
                                                 <div className="fixed inset-0 z-10" onClick={() => setIsUserMenuOpen(false)}></div>
                                                 <div className="absolute -right-2 md:-right-4 mt-4 w-48 md:w-60 bg-white rounded-[20px] md:rounded-[16px] shadow-2xl border border-zinc-100 py-2 md:py-3 z-20 animate-in fade-in zoom-in duration-200">
                                                     <Link href={route('profile.index')} className="flex items-center px-4 md:px-6 py-2 md:py-3 text-[10px] md:text-[12px] font-bold uppercase text-zinc-600 hover:text-zinc-900 hover:bg-zinc-50 transition">Profil Saya</Link>
+                                                    <Link href={route('orders.index')} className="flex items-center px-4 md:px-6 py-2 md:py-3 text-[10px] md:text-[12px] font-bold uppercase text-zinc-600 hover:text-zinc-900 hover:bg-zinc-50 transition">Pesanan Saya</Link>
+                                                    <Link href={route('seller.dashboard')} className="flex items-center px-4 md:px-6 py-2 md:py-3 text-[10px] md:text-[12px] font-bold uppercase text-zinc-600 hover:text-zinc-900 hover:bg-zinc-50 transition">Seller Center</Link>
+                                                    {auth.user.role === 'admin' && (
+                                                        <Link href={route('admin.dashboard')} className="flex items-center px-4 md:px-6 py-2 md:py-3 text-[10px] md:text-[12px] font-bold uppercase text-emerald-600 hover:bg-emerald-50 transition">Admin Panel</Link>
+                                                    )}
                                                     <Link href={route('settings.index')} className="flex items-center px-4 md:px-6 py-2 md:py-3 text-[10px] md:text-[12px] font-bold uppercase text-zinc-600 hover:text-zinc-900 hover:bg-zinc-50 transition">Pengaturan</Link>
                                                     <div className="border-t border-zinc-50 mt-1 pt-1">
                                                         <button onClick={handleLogout} className="w-full flex items-center px-4 md:px-6 py-3 md:py-4 text-[10px] md:text-[12px] font-black uppercase text-red-500 hover:bg-red-50 transition-all rounded-b-[20px] md:rounded-b-[24px]">Keluar Akun</button>
