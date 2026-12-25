@@ -8,6 +8,7 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
@@ -16,6 +17,7 @@ use Illuminate\Http\RedirectResponse;
 use Midtrans\Config;
 use Midtrans\Snap;
 use Midtrans\Notification;
+use Midtrans\Transaction;
 
 class TransactionsController extends Controller
 {
@@ -37,26 +39,36 @@ class TransactionsController extends Controller
         $userId = Auth::id();
         $productId = $request->input('product_id');
         $product = Product::query()->where('id', $productId)->first();
+
+        if (!$product || !$product->is_available || $product->stock < 1) {
+            return redirect()->back()->withErrors(['cart' => 'Produk sedang tidak tersedia atau stok habis.']);
+        }
+
         $cart = Cart::query()
             ->where('user_id', $userId)
             ->where('product_id', $productId)
             ->first();
 
         if ($cart) {
-            if ($request->input('type') === 'update') {
-                $cart->quantity = (int) $request->quantity;
-            } else {
-                if ($product && $product->stock <= 1) {
-                    return redirect()->back()->with('message', 'Item sudah ada di Tas Belanja.');
-                }
-                $cart->quantity += (int) $request->quantity;
+            $newQty = $request->input('type') === 'update'
+                ? (int) $request->quantity
+                : $cart->quantity + (int) $request->quantity;
+
+            if ($newQty > $product->stock) {
+                return redirect()->back()->withErrors(['cart' => "Stok hanya tersedia {$product->stock} item."]);
             }
+
+            $cart->quantity = $newQty;
             $cart->save();
         } else {
+            if ((int) $request->quantity > $product->stock) {
+                return redirect()->back()->withErrors(['cart' => "Stok hanya tersedia {$product->stock} item."]);
+            }
+
             Cart::query()->create([
                 'user_id' => $userId,
                 'product_id' => $productId,
-                'quantity' => $request->quantity,
+                'quantity' => (int) $request->quantity,
             ]);
         }
 
@@ -89,7 +101,7 @@ class TransactionsController extends Controller
 
         try {
             $payload = [
-                'origin'      => env('RAJAONGKIR_ORIGIN_ID'),
+                'origin'      => config('services.rajaongkir.origin_id', env('RAJAONGKIR_ORIGIN_ID', '17473')),
                 'destination' => $request->destination,
                 'weight'      => $weight,
                 'courier'     => $request->courier,
@@ -97,9 +109,10 @@ class TransactionsController extends Controller
 
             Log::info('RAJAONGKIR COST REQUEST', $payload);
 
+            $baseUrl = rtrim(config('services.rajaongkir.base_url', 'https://rajaongkir.komerce.id/api/v1/'), '/');
             $response = Http::withHeaders([
                 'key' => config('services.rajaongkir.key'),
-            ])->asForm()->post('https://rajaongkir.komerce.id/api/v1/calculate/domestic-cost', $payload);
+            ])->asForm()->post("{$baseUrl}/calculate/domestic-cost", $payload);
 
             $data = $response->json();
 
@@ -155,11 +168,21 @@ class TransactionsController extends Controller
             ], 422);
         }
 
+        // Validasi ketersediaan & stok sebelum membuat order
+        foreach ($itemsToOrder as $item) {
+            if (!$item->product || !$item->product->is_available || $item->product->stock < $item->quantity) {
+                return response()->json([
+                    'message' => 'Stok produk "' . ($item->product->name ?? 'Item') . '" tidak mencukupi.',
+                ], 422);
+            }
+        }
+
         // =========================
         // HITUNG TOTAL
         // =========================
         $subtotal = $itemsToOrder->sum(function ($item) {
-            return $item->product->price * $item->quantity;
+            $unitPrice = $item->negotiated_price ?? $item->product->price;
+            return $unitPrice * $item->quantity;
         });
 
         $shippingCost = (int) $request->shipping_cost;
@@ -171,46 +194,49 @@ class TransactionsController extends Controller
         // =========================
         $shippingAddress = implode(', ', array_filter([
             $user->address_notes,
-            $user->subdistrict_name,
-            $user->district_name,
-            $user->city_name,
-            $user->province_name,
+            $user->rajaongkir_destination_label,
             $user->postal_code,
         ]));
 
         // =========================
-        // BUAT ORDER
+        // BUAT ORDER + KURANGI STOK (TRANSAKSI)
         // =========================
-        $order = Order::create([
-            'order_number'     => 'ORD-' . strtoupper(uniqid()),
-            'user_id'          => $user->id,
-            'total_amount'     => $grossAmount,
-            'shipping_cost'    => $shippingCost,
-            'courier'          => strtoupper($request->courier),
-            'service'          => strtoupper($request->service),
-            'status'           => 'pending',
-            'payment_type'     => $request->payment_type,
-            'shipping_address' => $shippingAddress,
-        ]);
+        $order = DB::transaction(function () use ($user, $grossAmount, $shippingCost, $request, $shippingAddress, $itemsToOrder) {
+            $order = Order::create([
+                'order_number'     => 'ORD-' . strtoupper(uniqid()),
+                'user_id'          => $user->id,
+                'total_amount'     => $grossAmount,
+                'shipping_cost'    => $shippingCost,
+                'courier'          => strtoupper($request->courier),
+                'service'          => strtoupper($request->service),
+                'status'           => 'pending',
+                'payment_type'     => $request->payment_type,
+                'shipping_address' => $shippingAddress ?: '-',
+            ]);
 
-        // =========================
-        // ORDER ITEMS
-        // =========================
-        foreach ($itemsToOrder as $item) {
+            foreach ($itemsToOrder as $item) {
+                if (!$item->product) {
+                    continue;
+                }
 
-            // OPTIONAL:
-            // cek product null supaya aman
-            if (!$item->product) {
-                continue;
+                $unitPrice = $item->negotiated_price ?? $item->product->price;
+
+                OrderItem::create([
+                    'order_id'          => $order->id,
+                    'product_id'        => $item->product_id,
+                    'quantity'          => $item->quantity,
+                    'price_at_purchase' => $unitPrice,
+                ]);
+
+                $newStock = max(0, $item->product->stock - $item->quantity);
+                $item->product->update([
+                    'stock'        => $newStock,
+                    'is_available' => $newStock > 0,
+                ]);
             }
 
-            OrderItem::create([
-                'order_id'          => $order->id,
-                'product_id'        => $item->product_id,
-                'quantity'          => $item->quantity,
-                'price_at_purchase' => $item->product->price,
-            ]);
-        }
+            return $order;
+        });
 
         // =========================
         // MIDTRANS CONFIG
@@ -231,9 +257,11 @@ class TransactionsController extends Controller
                 continue;
             }
 
+            $unitPrice = $item->negotiated_price ?? $item->product->price;
+
             $itemDetails[] = [
                 'id'       => (string) $item->product_id,
-                'price'    => (int) $item->product->price,
+                'price'    => (int) $unitPrice,
                 'quantity' => (int) $item->quantity,
                 'name'     => substr($item->product->name, 0, 50),
             ];
@@ -321,15 +349,28 @@ class TransactionsController extends Controller
 
     public function midtransNotification(Request $request)
     {
-        Config::$serverKey    = config('services.midtrans.server_key');
+        $serverKey = config('services.midtrans.server_key');
+        Config::$serverKey    = $serverKey;
         Config::$isProduction = config('services.midtrans.is_production', false);
 
         try {
             $notif = new Notification();
-            $order = Order::where('order_number', $notif->order_id)->first();
+
+            // Verifikasi signature key Midtrans
+            $expectedSignature = hash(
+                'sha512',
+                $notif->order_id . $notif->status_code . $notif->gross_amount . $serverKey
+            );
+            if (!empty($notif->signature_key) && !hash_equals($expectedSignature, $notif->signature_key)) {
+                Log::warning('Midtrans Invalid Signature', ['order_id' => $notif->order_id]);
+                return response()->json(['message' => 'Invalid signature'], 403);
+            }
+
+            $order = Order::with('items.product')->where('order_number', $notif->order_id)->first();
 
             if (!$order) return response()->json(['message' => 'Order tidak ditemukan'], 404);
 
+            $previousStatus    = $order->status;
             $transactionStatus = $notif->transaction_status;
             $paymentType       = $notif->payment_type;
             $fraudStatus       = $notif->fraud_status;
@@ -346,6 +387,11 @@ class TransactionsController extends Controller
 
             $order->payment_type = $paymentType;
             $order->save();
+
+            // Pulihkan stok jika order dibatalkan/kedaluwarsa dari status non-cancelled
+            if ($order->status === Order::STATUS_CANCELLED && $previousStatus !== Order::STATUS_CANCELLED) {
+                $this->restoreOrderStock($order);
+            }
 
             return response()->json(['message' => 'OK']);
         } catch (\Throwable $e) {
@@ -369,7 +415,8 @@ class TransactionsController extends Controller
 
     public function cancelOrder(string $id): RedirectResponse
     {
-        $order = Order::where('id', $id)
+        $order = Order::with('items.product')
+            ->where('id', $id)
             ->where('user_id', Auth::id())
             ->first();
 
@@ -383,10 +430,140 @@ class TransactionsController extends Controller
                 ->with('message', 'Pesanan tidak dapat dibatalkan karena sudah diproses.');
         }
 
-        $order->update(['status' => 'cancelled']);
+        DB::transaction(function () use ($order) {
+            $order->update(['status' => Order::STATUS_CANCELLED]);
+            $this->restoreOrderStock($order);
+        });
 
         return redirect()->route('orders.index')
             ->with('message', 'Pesanan berhasil dibatalkan.');
+    }
+
+    public function confirmOrderReceived(string $id): RedirectResponse
+    {
+        $order = Order::where('id', $id)
+            ->where('user_id', Auth::id())
+            ->first();
+
+        if (!$order) {
+            return redirect()->route('orders.index')->with('message', 'Pesanan tidak ditemukan.');
+        }
+
+        if ($order->status !== Order::STATUS_SHIPPING) {
+            return redirect()->route('orders.index')->with('message', 'Pesanan belum dalam status pengiriman.');
+        }
+
+        $order->update(['status' => Order::STATUS_COMPLETED]);
+
+        return redirect()->route('orders.index')->with('message', 'Pesanan telah dikonfirmasi selesai. Terima kasih!');
+    }
+
+    public function syncPaymentStatus(string $id): \Illuminate\Http\JsonResponse
+    {
+        $order = Order::with('items.product')
+            ->where('id', $id)
+            ->where('user_id', Auth::id())
+            ->first();
+
+        if (!$order) {
+            return response()->json(['success' => false, 'message' => 'Order tidak ditemukan.'], 404);
+        }
+
+        Config::$serverKey    = config('services.midtrans.server_key');
+        Config::$isProduction = config('services.midtrans.is_production', false);
+
+        try {
+            $status = (object) Transaction::status($order->order_number);
+            $txStatus = $status->transaction_status ?? 'pending';
+            $fraudStatus = $status->fraud_status ?? 'accept';
+            $prevStatus = $order->status;
+
+            if ($txStatus === 'capture') {
+                $order->status = $fraudStatus === 'accept' ? Order::STATUS_PAID : Order::STATUS_CANCELLED;
+            } elseif ($txStatus === 'settlement') {
+                $order->status = Order::STATUS_PAID;
+            } elseif (in_array($txStatus, ['cancel', 'deny', 'expire'])) {
+                $order->status = Order::STATUS_CANCELLED;
+            }
+
+            if (!empty($status->payment_type)) {
+                $order->payment_type = $status->payment_type;
+            }
+            $order->save();
+
+            if ($order->status === Order::STATUS_CANCELLED && $prevStatus !== Order::STATUS_CANCELLED) {
+                $this->restoreOrderStock($order);
+            }
+
+            return response()->json([
+                'success' => true,
+                'status'  => $order->status,
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Status pembayaran belum tersedia di Midtrans: ' . $e->getMessage(),
+            ], 422);
+        }
+    }
+
+    public function trackWaybill(string $id): \Illuminate\Http\JsonResponse
+    {
+        $order = Order::where('id', $id)
+            ->where('user_id', Auth::id())
+            ->first();
+
+        if (!$order || !$order->waybill) {
+            return response()->json(['success' => false, 'message' => 'Nomor resi belum tersedia.'], 404);
+        }
+
+        $apiKey = config('services.rajaongkir.key');
+        if (!$apiKey) {
+            return response()->json([
+                'success' => true,
+                'mock'    => true,
+                'waybill' => $order->waybill,
+                'courier' => $order->courier,
+                'summary' => ['status' => strtoupper($order->status), 'courier_name' => $order->courier],
+                'manifest' => [
+                    ['manifest_date' => $order->updated_at->format('Y-m-d'), 'manifest_time' => $order->updated_at->format('H:i'), 'manifest_description' => 'Paket diserahkan ke kurir ' . $order->courier . ' (Resi: ' . $order->waybill . ')'],
+                ],
+            ]);
+        }
+
+        try {
+            $baseUrl = rtrim(config('services.rajaongkir.base_url', 'https://rajaongkir.komerce.id/api/v1/'), '/');
+            $response = Http::withHeaders(['key' => $apiKey])
+                ->asForm()
+                ->post("{$baseUrl}/track/waybill", [
+                    'awb'     => $order->waybill,
+                    'courier' => strtolower($order->courier),
+                ]);
+
+            $data = $response->json();
+            if (($data['meta']['code'] ?? 0) === 200 && !empty($data['data'])) {
+                return response()->json([
+                    'success'  => true,
+                    'waybill'  => $order->waybill,
+                    'courier'  => $order->courier,
+                    'summary'  => $data['data']['summary'] ?? [],
+                    'manifest' => $data['data']['manifest'] ?? [],
+                ]);
+            }
+
+            return response()->json([
+                'success' => true,
+                'mock'    => true,
+                'waybill' => $order->waybill,
+                'courier' => $order->courier,
+                'summary' => ['status' => 'ON PROCESS', 'courier_name' => $order->courier],
+                'manifest' => [
+                    ['manifest_date' => $order->updated_at->format('Y-m-d'), 'manifest_time' => $order->updated_at->format('H:i'), 'manifest_description' => 'Resi terdaftar: ' . $order->waybill . ' (' . $order->courier . ' ' . $order->service . ')'],
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json(['success' => false, 'message' => 'Gagal melacak resi.'], 500);
+        }
     }
 
     public function success(): Response
@@ -434,11 +611,20 @@ class TransactionsController extends Controller
         Config::$is3ds        = true;
 
         $itemDetails = $order->items->map(fn($item) => [
-            'id'       => $item->product_id,
-            'price'    => (int) $item->price,
+            'id'       => (string) $item->product_id,
+            'price'    => (int) $item->price_at_purchase,
             'quantity' => (int) $item->quantity,
             'name'     => mb_substr($item->product->name ?? 'Produk', 0, 50),
         ])->toArray();
+
+        if ($order->shipping_cost > 0) {
+            $itemDetails[] = [
+                'id'       => 'SHIPPING',
+                'price'    => (int) $order->shipping_cost,
+                'quantity' => 1,
+                'name'     => 'Ongkos Kirim',
+            ];
+        }
 
         $params = [
             'transaction_details' => [
@@ -470,6 +656,20 @@ class TransactionsController extends Controller
         }
     }
 
+    private function restoreOrderStock(Order $order): void
+    {
+        $order->loadMissing('items.product');
+        foreach ($order->items as $item) {
+            if ($item->product) {
+                $newStock = $item->product->stock + $item->quantity;
+                $item->product->update([
+                    'stock'        => $newStock,
+                    'is_available' => true,
+                ]);
+            }
+        }
+    }
+
     private function getCartItems()
     {
         return Cart::query()
@@ -477,20 +677,37 @@ class TransactionsController extends Controller
             ->where('user_id', Auth::id())
             ->latest()
             ->get()
+            ->filter(fn($item) => $item->product !== null)
             ->map(function ($item) {
+                $unitPrice = $item->negotiated_price ?? $item->product->price;
                 return [
-                    'id'         => $item->id,
-                    'product_id' => $item->product->id,
-                    'name'       => $item->product->name,
-                    'brand'      => $item->product->brand,
-                    'price'      => $item->product->price,
-                    'quantity'   => $item->quantity,
-                    'condition'  => $item->product->condition,
-                    'size'       => $item->product->size,
-                    'thumbnail'  => $item->product->thumbnail
+                    'id'               => $item->id,
+                    'product_id'       => $item->product->id,
+                    'name'             => $item->product->name,
+                    'slug'             => $item->product->slug,
+                    'brand'            => $item->product->brand,
+                    'price'            => $unitPrice,
+                    'original_price'   => $item->product->price,
+                    'negotiated_price' => $item->negotiated_price,
+                    'quantity'         => $item->quantity,
+                    'weight'           => $item->product->weight ?? 500,
+                    'stock'            => $item->product->stock,
+                    'condition'        => $item->product->condition,
+                    'size'             => $item->product->size,
+                    'thumbnail'        => $item->product->thumbnail
                         ? asset('storage/' . $item->product->thumbnail)
                         : null,
+                    'product'          => [
+                        'id'     => $item->product->id,
+                        'weight' => $item->product->weight ?? 500,
+                        'stock'  => $item->product->stock,
+                        'shop'   => $item->product->shop ? [
+                            'id'        => $item->product->shop->id,
+                            'shop_name' => $item->product->shop->shop_name,
+                            'slug'      => $item->product->shop->slug,
+                        ] : null,
+                    ],
                 ];
-            });
+            })->values();
     }
 }
