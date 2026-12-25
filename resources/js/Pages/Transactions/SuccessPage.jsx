@@ -73,13 +73,14 @@ export default function SuccessPage({ auth, order = null }) {
                                                 {status.label}
                                             </span>
                                         )}
-                                        <button 
-                                        onClick={handleCopyOrderNumber}
-                                        className="p-2 hover:bg-zinc-200/50 rounded-lg transition-colors text-zinc-500 hover:text-zinc-900"
-                                        title="Salin Nomor Pesanan"
-                                    >
-                                        {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-                                    </button>
+                                        <button
+                                            onClick={handleCopyOrderNumber}
+                                            className="p-2 hover:bg-zinc-200/50 rounded-lg transition-colors text-zinc-500 hover:text-zinc-900"
+                                            title="Salin Nomor Pesanan"
+                                        >
+                                            {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                                        </button>
+                                    </div>
                                 </div>
 
                                 <div className="space-y-3">
