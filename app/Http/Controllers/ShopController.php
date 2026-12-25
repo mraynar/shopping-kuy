@@ -2,6 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Product;
+use App\Models\Review;
 use App\Models\Shop;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -11,9 +15,58 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Http\UploadedFile;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class ShopController extends Controller
 {
+    public function show(string $slug): Response
+    {
+        $shop = Shop::query()
+            ->with('user:id,name,avatar,created_at')
+            ->where('slug', $slug)
+            ->firstOrFail();
+
+        $user = Auth::user();
+        $favIds = $user ? $user->favorites()->pluck('product_id')->toArray() : [];
+
+        $products = Product::query()
+            ->where('shop_id', $shop->id)
+            ->where('is_available', true)
+            ->latest()
+            ->get()
+            ->map(function ($p) use ($favIds) {
+                $arr = $p->toArray();
+                $arr['is_favourited'] = in_array($p->id, $favIds);
+                return $arr;
+            });
+
+        $productIds = Product::query()->where('shop_id', $shop->id)->pluck('id');
+        $totalSold = (int) OrderItem::query()
+            ->whereIn('product_id', $productIds)
+            ->whereHas('order', fn ($q) => $q->whereIn('status', [
+                Order::STATUS_PAID,
+                Order::STATUS_PACKING,
+                Order::STATUS_SHIPPING,
+                Order::STATUS_COMPLETED,
+            ]))
+            ->sum('quantity');
+
+        $reviewsQuery = Review::query()->whereIn('product_id', $productIds);
+        $reviewsCount = $reviewsQuery->count();
+        $ratingAvg = $reviewsCount > 0 ? round($reviewsQuery->avg('rating'), 1) : 5.0;
+
+        return Inertia::render('Shops/Show', [
+            'shop' => $shop,
+            'products' => $products,
+            'stats' => [
+                'total_products' => $products->count(),
+                'total_sold' => $totalSold,
+                'rating_avg' => $ratingAvg,
+                'reviews_count' => $reviewsCount,
+            ],
+        ]);
+    }
     public function store(Request $request): RedirectResponse
     {
         $user = Auth::user();
