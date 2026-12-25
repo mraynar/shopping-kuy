@@ -32,8 +32,10 @@ class Product extends Model
         'images' => 'array',
         'price' => 'integer',
         'stock' => 'integer',
+        'weight' => 'integer',
         'is_available' => 'boolean',
         'is_negotiable' => 'boolean',
+        'is_featured' => 'boolean',
     ];
 
     public function shop()
@@ -44,5 +46,15 @@ class Product extends Model
     public function favorites()
     {
         return $this->hasMany(Favorite::class);
+    }
+
+    public function reviews()
+    {
+        return $this->hasMany(Review::class);
+    }
+
+    public function orderItems()
+    {
+        return $this->hasMany(OrderItem::class);
     }
 }
