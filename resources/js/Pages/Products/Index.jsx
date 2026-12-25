@@ -2,11 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useForm, router } from '@inertiajs/react';
 import {
     Plus, Package, X, Loader2, CheckCircle2,
-    Tag, User, Minus, ArrowLeft, Image as ImageIcon
+    Tag, User, Minus, ArrowLeft, Image as ImageIcon, Pencil, Trash2, Eye, EyeOff
 } from 'lucide-react';
 
 export default function ProductManagement({ products, shop, categories, genders, conditions }) {
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [editingProduct, setEditingProduct] = useState(null);
     const [showSuccess, setShowSuccess] = useState(false);
     const [imagePreviews, setImagePreviews] = useState([]);
     const [displayPrice, setDisplayPrice] = useState("");
@@ -69,8 +70,71 @@ export default function ProductManagement({ products, shop, categories, genders,
         if (data.stock > 1) setData('stock', parseInt(data.stock) - 1);
     };
 
+    const openCreateModal = () => {
+        setEditingProduct(null);
+        reset();
+        setImagePreviews([]);
+        setDisplayPrice("");
+        setIsModalOpen(true);
+    };
+
+    const openEditModal = (product) => {
+        setEditingProduct(product);
+        setData({
+            name: product.name || '',
+            price: product.price || '',
+            stock: product.stock ?? 1,
+            weight: product.weight || 500,
+            size: product.size || '',
+            brand: product.brand || '',
+            condition: product.condition || 'good',
+            gender: product.gender || 'unisex',
+            category: product.category || '',
+            description: product.description || '',
+            minus_detail: product.minus_detail || '',
+            is_negotiable: product.is_negotiable ?? true,
+            images: [],
+        });
+        setDisplayPrice(
+            product.price
+                ? new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", minimumFractionDigits: 0 }).format(product.price)
+                : ""
+        );
+        setImagePreviews([]);
+        setIsModalOpen(true);
+    };
+
+    const handleDelete = (productId) => {
+        if (!confirm('Hapus produk ini secara permanen?')) return;
+        router.delete(route('products.destroy', productId), { preserveScroll: true });
+    };
+
+    const handleToggleAvailability = (productId) => {
+        router.patch(route('products.toggle', productId), {}, { preserveScroll: true });
+    };
+
     const submit = (e) => {
         e.preventDefault();
+        if (editingProduct) {
+            router.post(
+                route('products.update', editingProduct.id),
+                { ...data, _method: 'put' },
+                {
+                    forceFormData: true,
+                    onSuccess: () => {
+                        setIsModalOpen(false);
+                        setEditingProduct(null);
+                        setShowSuccess(true);
+                        reset();
+                        setImagePreviews([]);
+                        setDisplayPrice("");
+                        setTimeout(() => setShowSuccess(false), 4000);
+                    },
+                }
+            );
+            return;
+        }
+
         post(route('products.store'), {
             onSuccess: () => {
                 setIsModalOpen(false);
@@ -82,6 +146,26 @@ export default function ProductManagement({ products, shop, categories, genders,
             },
         });
     };
+
+    if (!shop) {
+        return (
+            <div className="min-h-screen bg-zinc-50 font-['Poppins'] flex items-center justify-center p-6">
+                <div className="bg-white rounded-3xl border border-zinc-200 p-10 max-w-md w-full text-center space-y-5 shadow-sm">
+                    <Package className="w-12 h-12 text-zinc-300 mx-auto" />
+                    <h1 className="text-xl font-black uppercase text-zinc-900">Toko Belum Terdaftar</h1>
+                    <p className="text-xs text-zinc-500 leading-relaxed">
+                        Anda perlu mendaftarkan toko terlebih dahulu sebelum dapat menambahkan atau mengelola produk.
+                    </p>
+                    <button
+                        onClick={() => router.get(route('profile.index', { tab: 'seller' }))}
+                        className="w-full bg-zinc-950 text-white py-3.5 rounded-xl text-xs font-bold uppercase tracking-wider"
+                    >
+                        Buka Seller Center
+                    </button>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen bg-zinc-50 font-['Poppins'] p-5 md:p-12 text-zinc-900 leading-relaxed">
@@ -102,7 +186,7 @@ export default function ProductManagement({ products, shop, categories, genders,
                     <h1 className="text-3xl font-bold  uppercase">Daftar Produk</h1>
                     <p className="text-zinc-400 text-[12px] mt-1 uppercase font-bold tracking-[0.2em]">Store: {shop.shop_name}</p>
                 </div>
-                <button onClick={() => setIsModalOpen(true)} className="w-full md:w-auto bg-zinc-900 text-white px-10 py-5 rounded-xl text-[14px] font-bold uppercase flex items-center justify-center gap-3 shadow-2xl hover:bg-zinc-800 transition-all active:scale-95">
+                <button onClick={openCreateModal} className="w-full md:w-auto bg-zinc-900 text-white px-10 py-5 rounded-xl text-[14px] font-bold uppercase flex items-center justify-center gap-3 shadow-2xl hover:bg-zinc-800 transition-all active:scale-95">
                     <Plus size={20} /> TAMBAH PRODUK
                 </button>
             </div>
@@ -131,6 +215,36 @@ export default function ProductManagement({ products, shop, categories, genders,
                                 <span className="flex items-center gap-2"><Package size={14} className="text-zinc-300"/> {product.stock} ITEM</span>
                                 <span className="flex items-center gap-2"><Tag size={14} className="text-zinc-300"/> {product.category}</span>
                             </div>
+
+                            <div className="flex items-center gap-2 mt-5 pt-4 border-t border-zinc-100">
+                                <button
+                                    type="button"
+                                    onClick={() => openEditModal(product)}
+                                    className="flex-1 inline-flex items-center justify-center gap-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 py-2.5 rounded-xl text-[11px] font-bold uppercase transition-colors"
+                                >
+                                    <Pencil size={13} /> Edit
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => handleToggleAvailability(product.id)}
+                                    className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-[11px] font-bold uppercase transition-colors ${
+                                        product.is_available
+                                            ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                            : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+                                    }`}
+                                >
+                                    {product.is_available ? <Eye size={13} /> : <EyeOff size={13} />}
+                                    {product.is_available ? 'Aktif' : 'Nonaktif'}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => handleDelete(product.id)}
+                                    className="p-2.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl transition-colors"
+                                    title="Hapus Produk"
+                                >
+                                    <Trash2 size={14} />
+                                </button>
+                            </div>
                         </div>
                     </div>
                 )) : (
@@ -146,7 +260,7 @@ export default function ProductManagement({ products, shop, categories, genders,
                 <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm overflow-y-auto">
                     <div className="bg-white w-full max-w-2xl rounded-[24px] shadow-2xl animate-in zoom-in-95 duration-200 my-auto border border-zinc-100 overflow-hidden">
                         <div className="px-8 pt-8 border-b border-zinc-50 flex justify-between items-center sticky top-0 bg-white/80 backdrop-blur-md z-10">
-                            <h2 className="text-2xl font-bold uppercase">Input Produk Baru</h2>
+                            <h2 className="text-2xl font-bold uppercase">{editingProduct ? 'Edit Produk' : 'Input Produk Baru'}</h2>
                             <button onClick={() => setIsModalOpen(false)} className="bg-zinc-50 p-2 rounded-full text-zinc-400 hover:text-zinc-900 transition-all"><X size={24}/></button>
                         </div>
 
