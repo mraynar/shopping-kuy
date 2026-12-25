@@ -6,6 +6,7 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ShopController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\LocationController;
+use App\Http\Controllers\MessageController;
 use App\Http\Controllers\TransactionsController;
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\SellerController;
@@ -16,6 +17,8 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/catalog', [ProductController::class, 'catalog'])->name('catalog.index');
+Route::get('/shops/{slug}', [ShopController::class, 'show'])->name('shops.show');
 Route::get('/product/detail/{product}', [ProductController::class, 'show'])->name('product.detail');
 Route::get('auth/google', [GoogleAuthController::class, 'redirectToGoogle'])->name('google.login');
 Route::get('auth/google/callback', [GoogleAuthController::class, 'handleGoogleCallback']);
@@ -35,8 +38,12 @@ Route::middleware('auth')->group(function () {
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
     Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
+    Route::get('/favorites', [ProductController::class, 'favorites'])->name('favorites.index');
     Route::get('/products', [ProductController::class, 'index'])->name('products.index');
     Route::post('/products', [ProductController::class, 'store'])->name('products.store');
+    Route::put('/products/{product}', [ProductController::class, 'update'])->name('products.update');
+    Route::delete('/products/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
+    Route::patch('/products/{product}/toggle', [ProductController::class, 'toggleAvailability'])->name('products.toggle');
     Route::post('/products/{product}/favourite', [ProductController::class, 'toggleFavourite'])->name('products.favourite');
     Route::post('/shop/register', [ShopController::class, 'store'])->name('shop.register');
     Route::post('/shop/auto-verify', [ShopController::class, 'autoVerify'])->name('shop.autoVerify');
@@ -50,9 +57,13 @@ Route::middleware('auth')->group(function () {
     Route::get('/orders', [TransactionsController::class, 'orders'])->name('orders.index');
     Route::post('/orders/{id}/cancel', [TransactionsController::class, 'cancelOrder'])->name('orders.cancel');
     Route::post('/orders/{id}/repay', [TransactionsController::class, 'repay'])->name('orders.repay');
-    Route::get('/messages', function () {
-        return Inertia::render('Messages/Index');
-    })->name('messages');
+    Route::post('/orders/{id}/complete', [TransactionsController::class, 'confirmOrderReceived'])->name('orders.complete');
+    Route::post('/orders/{id}/sync-payment', [TransactionsController::class, 'syncPaymentStatus'])->name('orders.sync-payment');
+    Route::post('/orders/{id}/track', [TransactionsController::class, 'trackWaybill'])->name('orders.track');
+    Route::get('/messages', [MessageController::class, 'index'])->name('messages');
+    Route::post('/messages/start', [MessageController::class, 'start'])->name('messages.start');
+    Route::post('/messages/{conversation}', [MessageController::class, 'store'])->name('messages.store');
+    Route::post('/messages/offer/{message}/respond', [MessageController::class, 'respondOffer'])->name('messages.offer.respond');
     Route::post('/reviews', [ReviewController::class, 'store'])->name('reviews.store');
 
     // Seller Routes
