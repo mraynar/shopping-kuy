@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Models\Review;
 use App\Models\Shop;
 use App\Models\Category;
 use Illuminate\Http\Request;
@@ -19,6 +20,7 @@ class HomeController extends Controller
             'products' => $this->getLatestProducts(),
             'featuredProducts' => $this->getFeaturedProducts(),
             'recommendedSellers' => $this->getRecommendedSellers(),
+            'latestReviews' => $this->getLatestReviews(),
         ]);
     }
 
@@ -85,7 +87,9 @@ class HomeController extends Controller
             })->filter()->values();
 
             return [
+                'id' => $shop->id,
                 'name' => $shop->shop_name,
+                'slug' => $shop->slug,
                 'avatar' => strtoupper(substr($shop->shop_name, 0, 1)),
                 'images' => $cleanedImages->count() >= 3
                     ? $cleanedImages->take(3)->toArray()
@@ -97,5 +101,22 @@ class HomeController extends Controller
                 'rating' => 5
             ];
         });
+    }
+
+    private function getLatestReviews()
+    {
+        return Review::query()
+            ->with(['user:id,name,avatar', 'product:id,name,slug,thumbnail'])
+            ->latest()
+            ->take(6)
+            ->get()
+            ->map(fn ($r) => [
+                'id' => $r->id,
+                'rating' => $r->rating,
+                'comment' => $r->body ?: $r->comment,
+                'user_name' => $r->user->name ?? 'Pembeli Terverifikasi',
+                'product_name' => $r->product->name ?? 'Produk Preloved',
+                'created_at' => $r->created_at?->diffForHumans(),
+            ]);
     }
 }
