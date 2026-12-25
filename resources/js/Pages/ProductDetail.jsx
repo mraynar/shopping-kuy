@@ -19,10 +19,42 @@ import {
 } from 'lucide-react';
 import useCartStore from '@/Pages/Transactions/useCartStore';
 
-export default function ProductDetail({ product, auth, isInCart }) {
-    const [isWishlist, setIsWishlist] = useState(false);
+export default function ProductDetail({ product, auth, isInCart, isFavourited = false, ratingAvg = 5.0, reviewsCount = 0, relatedProducts = [] }) {
+    const [isWishlist, setIsWishlist] = useState(isFavourited);
+    const [copiedLink, setCopiedLink] = useState(false);
     const [selectedImage, setSelectedImage] = useState(0);
     const [showSuccessModal, setShowSuccessModal] = useState(false);
+
+    useEffect(() => {
+        setIsWishlist(isFavourited);
+    }, [isFavourited]);
+
+    const handleToggleWishlist = () => {
+        if (!auth?.user) {
+            router.get(route('login'));
+            return;
+        }
+        setIsWishlist(!isWishlist);
+        router.post(route('products.favourite', product.id), {}, { preserveScroll: true });
+    };
+
+    const handleShare = () => {
+        navigator.clipboard?.writeText(window.location.href);
+        setCopiedLink(true);
+        setTimeout(() => setCopiedLink(false), 2000);
+    };
+
+    const handleStartChat = (negotiate = false) => {
+        if (!auth?.user) {
+            router.get(route('login'));
+            return;
+        }
+        router.post(route('messages.start'), {
+            shop_id: product.shop_id,
+            product_id: product.id,
+            negotiate,
+        });
+    };
 
     const { post, processing } = useForm({
         product_id: product?.id,
@@ -223,11 +255,17 @@ export default function ProductDetail({ product, auth, isInCart }) {
                                 <div className="space-y-4">
                                     <div className="flex justify-between items-center">
                                         <p className="text-[14px] font-bold uppercase text-zinc-400">{data.brand}</p>
-                                        <div className="flex gap-4">
-                                            <button onClick={() => setIsWishlist(!isWishlist)}>
-                                                <Heart className={`w-6 h-6 ${isWishlist ? 'fill-red-500 text-red-500' : 'text-zinc-300'}`} />
+                                        <div className="flex items-center gap-4">
+                                            <button type="button" onClick={handleToggleWishlist} title="Simpan ke Wishlist">
+                                                <Heart className={`w-6 h-6 transition-colors ${isWishlist ? 'fill-red-500 text-red-500' : 'text-zinc-300 hover:text-zinc-600'}`} />
                                             </button>
-                                            <Share2 className="w-6 h-6 text-zinc-300 cursor-pointer hover:text-zinc-900" />
+                                            <button type="button" onClick={handleShare} title="Salin Link Produk" className="relative">
+                                                {copiedLink ? (
+                                                    <Check className="w-6 h-6 text-emerald-600" />
+                                                ) : (
+                                                    <Share2 className="w-6 h-6 text-zinc-300 hover:text-zinc-900 transition-colors" />
+                                                )}
+                                            </button>
                                         </div>
                                     </div>
                                     <h1 className="text-3xl md:text-5xl lg:text-6xl font-bold text-zinc-900 uppercase leading-[1.1] md:leading-[1]">
@@ -235,9 +273,13 @@ export default function ProductDetail({ product, auth, isInCart }) {
                                     </h1>
                                     <div className="flex items-center gap-4 pt-2">
                                         <div className="flex text-yellow-400">
-                                            {[...Array(5)].map((_, i) => <Star key={i} className="w-4 h-4 fill-current" />)}
+                                            {[...Array(5)].map((_, i) => (
+                                                <Star key={i} className={`w-4 h-4 ${i < Math.round(ratingAvg) ? 'fill-current' : 'text-zinc-200'}`} />
+                                            ))}
                                         </div>
-                                        <span className="text-[12px] font-bold text-zinc-400 uppercase underline underline-offset-4 decoration-zinc-200">5.0 / 5.0 Seller Rating</span>
+                                        <span className="text-[12px] font-bold text-zinc-400 uppercase underline underline-offset-4 decoration-zinc-200">
+                                            {ratingAvg} / 5.0 ({reviewsCount} Ulasan)
+                                        </span>
                                     </div>
                                 </div>
 
@@ -276,7 +318,11 @@ export default function ProductDetail({ product, auth, isInCart }) {
                                                 </>
                                             )}
                                         </button>
-                                        <button className="flex items-center justify-center gap-3 bg-zinc-100 border border-zinc-900 text-zinc-900 py-4 rounded-lg text-[12px] font-bold uppercase hover:bg-zinc-200 transition-all shadow-sm">
+                                        <button
+                                            type="button"
+                                            onClick={() => handleStartChat(true)}
+                                            className="flex items-center justify-center gap-3 bg-zinc-100 border border-zinc-900 text-zinc-900 py-4 rounded-lg text-[12px] font-bold uppercase hover:bg-zinc-200 transition-all shadow-sm"
+                                        >
                                             <BadgePercent className="w-4 h-4" />
                                             Negosiasi Harga
                                         </button>
@@ -339,10 +385,17 @@ export default function ProductDetail({ product, auth, isInCart }) {
                                         </div>
                                     </div>
                                     <div className="flex flex-col gap-2 text-right">
-                                        <button className="text-[12px] font-bold uppercase border-2 border-zinc-900 px-5 py-2.5 rounded-full hover:bg-zinc-900 hover:text-white transition-all whitespace-nowrap">
+                                        <Link
+                                            href={product.shop?.slug ? route('shops.show', product.shop.slug) : route('catalog.index')}
+                                            className="text-[12px] font-bold uppercase border-2 border-zinc-900 px-5 py-2.5 rounded-full hover:bg-zinc-900 hover:text-white transition-all whitespace-nowrap text-center"
+                                        >
                                             Visit Shop
-                                        </button>
-                                        <button className="flex items-center justify-end gap-2 text-zinc-400 hover:text-zinc-900 transition-colors">
+                                        </Link>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleStartChat(false)}
+                                            className="flex items-center justify-end gap-2 text-zinc-400 hover:text-zinc-900 transition-colors"
+                                        >
                                             <MessageCircle className="w-4 h-4" />
                                             <span className="text-[12px] font-bold uppercase">Chat</span>
                                         </button>
@@ -351,6 +404,66 @@ export default function ProductDetail({ product, auth, isInCart }) {
                             </div>
                         </div>
                     </div>
+
+                    {/* Product Reviews Section */}
+                    <div className="mt-16 pt-12 border-t border-zinc-200">
+                        <div className="flex items-center justify-between mb-6">
+                            <h2 className="text-lg font-black uppercase tracking-tight text-zinc-950">
+                                Ulasan Pembeli ({reviewsCount})
+                            </h2>
+                            <span className="text-xs font-bold text-zinc-500 uppercase">Rating Rata-rata: ★ {ratingAvg}</span>
+                        </div>
+                        {(!product.reviews || product.reviews.length === 0) ? (
+                            <div className="bg-white rounded-2xl border border-zinc-200/80 p-8 text-center text-xs text-zinc-500">
+                                Belum ada ulasan untuk produk ini. Jadilah pembeli pertama yang memberikan ulasan setelah pesanan selesai!
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                {product.reviews.map((rev) => (
+                                    <div key={rev.id} className="bg-white rounded-2xl border border-zinc-200/80 p-5 space-y-2">
+                                        <div className="flex items-center justify-between">
+                                            <p className="text-xs font-bold text-zinc-900 uppercase">{rev.user?.name || 'Pembeli'}</p>
+                                            <div className="flex text-amber-400">
+                                                {[...Array(rev.rating || 5)].map((_, i) => <Star key={i} className="w-3.5 h-3.5 fill-current" />)}
+                                            </div>
+                                        </div>
+                                        <p className="text-xs text-zinc-600 leading-relaxed">{rev.body || rev.comment}</p>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Related Products */}
+                    {relatedProducts && relatedProducts.length > 0 && (
+                        <div className="mt-16 pt-12 border-t border-zinc-200">
+                            <h2 className="text-lg font-black uppercase tracking-tight text-zinc-950 mb-6">
+                                Produk Serupa Lainnya
+                            </h2>
+                            <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
+                                {relatedProducts.map((item) => (
+                                    <Link
+                                        key={item.id}
+                                        href={route('product.detail', item.id)}
+                                        className="group bg-white rounded-2xl border border-zinc-200/80 overflow-hidden hover:shadow-md transition-all"
+                                    >
+                                        <div className="aspect-[4/5] bg-zinc-100 overflow-hidden">
+                                            <img
+                                                src={item.thumbnail ? `/storage/${item.thumbnail}` : 'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?q=80&w=600'}
+                                                alt={item.name}
+                                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                                            />
+                                        </div>
+                                        <div className="p-4">
+                                            <p className="text-[10px] font-bold uppercase text-zinc-400 truncate">{item.shop?.shop_name}</p>
+                                            <p className="text-xs font-bold text-zinc-900 truncate mt-1">{item.name}</p>
+                                            <p className="text-sm font-black text-zinc-950 mt-2">Rp {Number(item.price).toLocaleString('id-ID')}</p>
+                                        </div>
+                                    </Link>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
         </MarketplaceLayout>
