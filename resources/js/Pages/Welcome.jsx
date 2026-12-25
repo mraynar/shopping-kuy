@@ -190,10 +190,10 @@ export default function Welcome({ auth, products, featuredProducts, recommendedS
                             </div>
 
                             <div className="flex flex-row items-center gap-3 md:gap-4">
-                                <button onClick={(e) => {e.preventDefault(); router.get('/products')}} className="whitespace-nowrap bg-white border-2 border-white/50 text-black px-5 md:px-10 py-3.5 font-bold text-[10px] md:text-[13px] uppercase hover:bg-zinc-200 transition-all rounded-md shadow-xl">
+                                <button onClick={(e) => {e.preventDefault(); router.get(route('catalog.index'))}} className="whitespace-nowrap bg-white border-2 border-white/50 text-black px-5 md:px-10 py-3.5 font-bold text-[10px] md:text-[13px] uppercase hover:bg-zinc-200 transition-all rounded-md shadow-xl">
                                     Mulai Belanja
                                 </button>
-                                <button className="whitespace-nowrap bg-transparent border-2 border-white/50 text-white px-5 md:px-10 py-3.5 font-bold text-[10px] md:text-[13px] uppercase hover:bg-white hover:text-black transition-all rounded-md">
+                                <button onClick={(e) => {e.preventDefault(); router.get(auth?.user ? route('profile.index', { tab: 'seller' }) : route('register'))}} className="whitespace-nowrap bg-transparent border-2 border-white/50 text-white px-5 md:px-10 py-3.5 font-bold text-[10px] md:text-[13px] uppercase hover:bg-white hover:text-black transition-all rounded-md">
                                     Mulai Berjualan
                                 </button>
                             </div>
@@ -216,7 +216,7 @@ export default function Welcome({ auth, products, featuredProducts, recommendedS
 
                                 <div ref={categoryScrollRef} className="flex items-center md:justify-between overflow-x-auto no-scrollbar gap-6 md:gap-4 px-2 scroll-smooth">
                                     {(dbCategories || []).map((cat, i) => (
-                                        <Link href="#" key={i} className="flex flex-col items-center group min-w-[85px] md:min-w-[90px] space-y-4">
+                                        <Link href={route('catalog.index', { category: cat.name })} key={i} className="flex flex-col items-center group min-w-[85px] md:min-w-[90px] space-y-4">
                                             <div className="w-16 h-16 md:w-20 md:h-20 rounded-full overflow-hidden border-2 border-transparent shadow-md group-hover:border-zinc-900 transition-all">
                                                 <img
                                                     src={cat.img}
@@ -309,7 +309,7 @@ export default function Welcome({ auth, products, featuredProducts, recommendedS
 
                                             <div className="flex flex-col flex-grow space-y-3 px-2">
                                                 <p className="text-[12px] font-bold text-zinc-400 uppercase  truncate">
-                                                    {product.shop?.name || 'RAYNAR PRELOVED STORE'}
+                                                    {product.shop?.shop_name || product.shop?.name || 'RAYNAR PRELOVED STORE'}
                                                 </p>
 
                                                 <div className="min-h-[42px]">
@@ -379,7 +379,7 @@ export default function Welcome({ auth, products, featuredProducts, recommendedS
                                         <div className="absolute bottom-8 right-12 text-right">
                                             <span className="text-[12px] font-bold text-white/70 uppercase  mb-1 block">{item?.label} Collection</span>
                                             <h4 className="text-3xl font-extrabold text-white uppercase  leading-none mb-4">{item?.name}</h4>
-                                            <button onClick={() => router.get('/products')} className="bg-white text-zinc-900 px-6 py-2.5 font-bold text-[9px] uppercase  hover:bg-zinc-900 hover:text-white transition rounded-md shadow-xl">
+                                            <button onClick={() => router.get(route('catalog.index'))} className="bg-white text-zinc-900 px-6 py-2.5 font-bold text-[9px] uppercase  hover:bg-zinc-900 hover:text-white transition rounded-md shadow-xl">
                                                 Explore Now
                                             </button>
                                         </div>
@@ -421,7 +421,11 @@ export default function Welcome({ auth, products, featuredProducts, recommendedS
                                 className="flex md:grid md:grid-cols-4 overflow-x-auto no-scrollbar gap-5 md:gap-8 pb-0 md:pb-0 scroll-smooth px-1"
                             >
                                 {(recommendedSellers || []).map((seller, i) => (
-                                    <div key={i} className="group cursor-pointer w-[75%] sm:w-[50%] md:w-full flex-shrink-0">
+                                    <Link
+                                        href={seller?.slug ? route('shops.show', seller.slug) : route('catalog.index')}
+                                        key={i}
+                                        className="group cursor-pointer w-[75%] sm:w-[50%] md:w-full flex-shrink-0 block"
+                                    >
                                         <div className="grid grid-cols-2 gap-1 mb-5 rounded-lg overflow-hidden aspect-square bg-zinc-50 shadow-sm group-hover:shadow-md transition-shadow">
                                             <div className="h-full border-r border-zinc-100">
                                                 <img src={seller?.images?.[0] || 'https://via.placeholder.com/400'} className="w-full h-full object-cover" alt="" />
@@ -449,7 +453,7 @@ export default function Welcome({ auth, products, featuredProducts, recommendedS
                                                 </div>
                                             </div>
                                         </div>
-                                    </div>
+                                    </Link>
                                 ))}
                             </div>
 
@@ -539,7 +543,7 @@ export default function Welcome({ auth, products, featuredProducts, recommendedS
                         </div>
 
                         <div className="mt-8 md:mt-20 text-center">
-                            <Link href="#" className="text-[10px] md:text-[11px] font-bold uppercase tracking-[0.2em] md:tracking-[0.3em] text-zinc-400 hover:text-zinc-900 transition-colors border-b border-transparent hover:border-zinc-900 pb-1">
+                            <Link href={route('catalog.index')} className="text-[10px] md:text-[11px] font-bold uppercase tracking-[0.2em] md:tracking-[0.3em] text-zinc-400 hover:text-zinc-900 transition-colors border-b border-transparent hover:border-zinc-900 pb-1">
                                 Lihat Semua Ulasan Terverifikasi
                             </Link>
                         </div>
