@@ -20,6 +20,42 @@ export default function OrdersPage({ auth, orders = [], flash }) {
 
     const [showFlash, setShowFlash] = useState(true);
     const [repayingOrderId, setRepayingOrderId] = useState(null);
+    const [syncingOrderId, setSyncingOrderId] = useState(null);
+    const [trackingData, setTrackingData] = useState(null);
+    const [trackingLoadingId, setTrackingLoadingId] = useState(null);
+
+    const handleSyncPayment = async (orderId) => {
+        setSyncingOrderId(orderId);
+        try {
+            const res = await axios.post(route('orders.sync-payment', { id: orderId }));
+            if (res.data?.success) {
+                router.reload({ only: ['orders'] });
+            }
+        } catch (err) {
+            alert(err.response?.data?.message || 'Status pembayaran belum berubah.');
+        } finally {
+            setSyncingOrderId(null);
+        }
+    };
+
+    const handleConfirmReceived = (orderId) => {
+        if (!confirm('Konfirmasi bahwa pesanan sudah Anda terima dengan baik?')) return;
+        router.post(route('orders.complete', { id: orderId }), {}, { preserveScroll: true });
+    };
+
+    const handleTrackWaybill = async (orderId) => {
+        setTrackingLoadingId(orderId);
+        try {
+            const res = await axios.post(route('orders.track', { id: orderId }));
+            if (res.data?.success) {
+                setTrackingData(res.data);
+            }
+        } catch (err) {
+            alert(err.response?.data?.message || 'Gagal melacak resi.');
+        } finally {
+            setTrackingLoadingId(null);
+        }
+    };
 
     const toggleExpand = (id) => {
         if (expandedOrderId === id) {
@@ -304,7 +340,7 @@ export default function OrdersPage({ auth, orders = [], flash }) {
                                                 </div>
 
                                                 {/* Actions Section */}
-                                                <div className="py-3 flex justify-end gap-3 border-t border-zinc-100 mt-4 pt-4">
+                                                <div className="py-3 flex flex-wrap justify-end gap-3 border-t border-zinc-100 mt-4 pt-4">
                                                     {order.status === 'pending' && (
                                                         <>
                                                             <button
@@ -314,6 +350,14 @@ export default function OrdersPage({ auth, orders = [], flash }) {
                                                             >
                                                                 {repayingOrderId === order.id ? 'Memproses...' : '💳 Bayar Sekarang'}
                                                             </button>
+                                                            <button
+                                                                onClick={() => handleSyncPayment(order.id)}
+                                                                disabled={syncingOrderId === order.id}
+                                                                className="px-4 py-2 bg-zinc-100 hover:bg-zinc-200 disabled:opacity-60 text-zinc-800 rounded-xl text-xs font-bold uppercase tracking-wider transition-all inline-flex items-center gap-1.5"
+                                                            >
+                                                                <RefreshCw className={`w-3.5 h-3.5 ${syncingOrderId === order.id ? 'animate-spin' : ''}`} />
+                                                                Cek Status Bayar
+                                                            </button>
                                                             <button 
                                                                 onClick={() => setOrderToCancel(order.id)}
                                                                 className="px-4 py-2 border-2 border-red-200 hover:border-red-500 text-red-650 hover:text-red-700 rounded-xl text-xs font-bold uppercase tracking-wider transition-all"
@@ -321,6 +365,26 @@ export default function OrdersPage({ auth, orders = [], flash }) {
                                                                 Batalkan Pesanan
                                                             </button>
                                                         </>
+                                                    )}
+
+                                                    {order.waybill && (
+                                                        <button
+                                                            onClick={() => handleTrackWaybill(order.id)}
+                                                            disabled={trackingLoadingId === order.id}
+                                                            className="px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-900 rounded-xl text-xs font-bold uppercase tracking-wider transition-all inline-flex items-center gap-1.5"
+                                                        >
+                                                            <Truck className="w-3.5 h-3.5" />
+                                                            {trackingLoadingId === order.id ? 'Melacak...' : 'Lacak Resi'}
+                                                        </button>
+                                                    )}
+
+                                                    {order.status === 'shipping' && (
+                                                        <button
+                                                            onClick={() => handleConfirmReceived(order.id)}
+                                                            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold uppercase tracking-wider transition-all"
+                                                        >
+                                                            ✓ Konfirmasi Diterima
+                                                        </button>
                                                     )}
                                                 </div>
                                             </div>
@@ -334,6 +398,41 @@ export default function OrdersPage({ auth, orders = [], flash }) {
             </div>
 
             {/* Custom Confirm Cancel Modal */}
+            {trackingData && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+                    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setTrackingData(null)}></div>
+                    <div className="relative bg-white rounded-3xl max-w-lg w-full p-6 md:p-8 shadow-2xl border border-zinc-100 space-y-5">
+                        <div className="flex items-center justify-between border-b border-zinc-100 pb-4">
+                            <div>
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                                    Lacak Pengiriman · {trackingData.courier}
+                                </p>
+                                <h3 className="text-base font-black uppercase text-zinc-950">
+                                    Resi: {trackingData.waybill}
+                                </h3>
+                            </div>
+                            <button
+                                onClick={() => setTrackingData(null)}
+                                className="px-3 py-1.5 rounded-lg bg-zinc-100 text-xs font-bold uppercase text-zinc-700"
+                            >
+                                Tutup
+                            </button>
+                        </div>
+
+                        <div className="max-h-72 overflow-y-auto space-y-3 pr-1">
+                            {(trackingData.manifest || []).map((m, idx) => (
+                                <div key={idx} className="flex gap-3 text-xs border-l-2 border-zinc-900 pl-3 py-1">
+                                    <div className="text-[10px] font-bold text-zinc-400 shrink-0 w-24">
+                                        {m.manifest_date} {m.manifest_time}
+                                    </div>
+                                    <div className="font-medium text-zinc-800">{m.manifest_description}</div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {orderToCancel && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
                     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={() => !isCancelling && setOrderToCancel(null)}></div>
