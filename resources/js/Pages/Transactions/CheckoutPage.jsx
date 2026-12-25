@@ -107,7 +107,7 @@ export default function CheckoutPage({ auth, cartItems: propCartItems = [] }) {
     const subtotal    = checkedItems.reduce((a, i) => a + Number(i.price) * (i.quantity || 1), 0);
     const shippingCost = selectedService?.cost ?? 0;
     const total        = subtotal + shippingCost;
-    const totalWeight  = checkedItems.reduce((a, i) => a + 500 * (i.quantity || 1), 0);
+    const totalWeight  = checkedItems.reduce((a, i) => a + (i.weight || i.product?.weight || 500) * (i.quantity || 1), 0);
 
     const u = auth.user;
     const fullAddress = u?.address_notes
